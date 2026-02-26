@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus-exporter
+  labels:
+    app.kubernetes.io/name: prometheus-exporter
+    app.kubernetes.io/component: exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: prometheus-exporter
+        app.kubernetes.io/component: exporter
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: prometheus-exporter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: exporter
+          image: ghcr.io/janip81/k8s-prometheus-exporter:latest
+          imagePullPolicy: Always ## Use when not testing: IfNotPresent 
+          ports:
+            - name: metrics
+              containerPort: 9100
+              protocol: TCP
+          env:
+            - name: EXPORTERS_DIR
+              value: /exporters
+            - name: METRICS_PORT
+              value: "9100"
+            - name: LOG_LEVEL
+              value: INFO
+            - name: RELOAD_DEBOUNCE
+              value: "5"
+            # Auto-discover exporter ConfigMaps with this label.
+            # Any ConfigMap with this label is loaded automatically —
+            # no Deployment changes required when adding new exporters.
+            - name: CONFIGMAP_LABEL_SELECTOR
+              value: "prometheus-exporter=true"
+            # Pod's own namespace — used to locate the allowlist ConfigMap.
+            # Injected automatically via the Downward API (do not change).
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # Name of the ConfigMap (in POD_NAMESPACE) that holds the
+            # namespace allowlist. Edit that ConfigMap to change trusted
+            # namespaces without restarting the pod.
+            - name: ALLOWLIST_CONFIGMAP
+              value: "prometheus-exporter-config"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 30
+            timeoutSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: exporters
+              mountPath: /exporters
+            - name: tmp
+              mountPath: /tmp
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      volumes:
+        # Static fallback volume — kept for local testing / legacy ConfigMaps.
+        # With CONFIGMAP_LABEL_SELECTOR set, you no longer need to list
+        # ConfigMaps here; just label them with prometheus-exporter=true.
+        - name: exporters
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

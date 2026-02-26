@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-exporter-config
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus-exporter
+    app.kubernetes.io/component: config
+data:
+  # Comma-separated list of namespaces from which exporter ConfigMaps are loaded.
+  # Only ConfigMaps labeled prometheus-exporter=true in these namespaces will be
+  # picked up and executed by the exporter pod.
+  #
+  # To add a new trusted namespace: edit this value and save — no pod restart needed.
+  # To trust all namespaces (not recommended): remove or empty this value.
+  allowed_namespaces: "test-exporter"
